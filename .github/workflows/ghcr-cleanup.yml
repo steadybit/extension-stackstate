@@ -10,5 +10,3 @@ jobs:
     uses: steadybit/extension-kit/.github/workflows/reusable-ghcr-cleanup.yml@main # NOSONAR githubactions:S7637 - our own action
     with:
       dry-run: false
-    secrets:
-      token: ${{ secrets.GHCR_CLEANUP_PAT }}
