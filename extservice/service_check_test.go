@@ -248,7 +248,7 @@ func TestServiceCheck(t *testing.T) {
 		require.Contains(t, err.Error(), "Service ID 123")
 	})
 
-	t.Run("connection issue results in error", func(t *testing.T) {
+	t.Run("connection issue is tolerated in at least once mode until the end", func(t *testing.T) {
 		state := serviceCheckState(statusCheckModeAtLeastOnce)
 		response := apiResponseWithStatus(500)
 		wrapper := serviceResponseWithState("DEVIATING")
@@ -257,8 +257,41 @@ func TestServiceCheck(t *testing.T) {
 		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(response, wrapper, err)
 
 		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.False(t, status.Completed)
+		require.Nil(t, status.Error)
+
+		// never saw the expected status: fail at the end, naming the API error
+		state.End = time.Now().Add(-1 * time.Hour)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.True(t, status.Completed)
+		require.NotNil(t, status.Error)
+		require.Contains(t, status.Error.Title, "Last API error")
+	})
+
+	t.Run("5xx in at least once mode does not fail a check that saw the expected status", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAtLeastOnce)
+		state.StatusCheckSuccess = true // an earlier poll saw the expected status
+		state.End = time.Now().Add(-1 * time.Hour)
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.True(t, status.Completed)
+		require.Nil(t, status.Error)
+	})
+
+	t.Run("5xx in all the time mode results in error", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAllTheTime)
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
 		require.Error(t, err)
 		require.Nil(t, status)
+		require.Contains(t, err.Error(), "503")
 	})
 }
 
