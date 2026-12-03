@@ -12,10 +12,10 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-resty/resty/v2"
-	"github.com/rs/zerolog/log"
 	"github.com/steadybit/action-kit/go/action_kit_api/v2"
 	"github.com/steadybit/action-kit/go/action_kit_sdk"
 	extension_kit "github.com/steadybit/extension-kit"
@@ -295,19 +295,7 @@ func loadServiceComponent(ctx context.Context, state *ServiceStatusCheckState, a
 		return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to retrieve service states from StackState for Service ID %s.", state.ServiceId), err))
 	}
 	if !res.IsSuccess() {
-		log.Error().Msgf("StackState API responded with unexpected status code %d while retrieving service states for Service ID %s. Full response: %v", res.StatusCode(), state.ServiceId, res.String())
-		serviceIdInt, parseErr := strconv.Atoi(state.ServiceId)
-		if parseErr != nil {
-			return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to parse int %s", state.ServiceId), parseErr))
-		}
-		return &Component{
-			Id:   serviceIdInt,
-			Name: state.ServiceName,
-			State: State{
-				HealthState: "UNKNOWN",
-			},
-			Identifiers: []string{fmt.Sprintf("urn:service:/%s:%s:%s", state.ClusterName, state.ServiceName, state.ServiceId)},
-		}, nil
+		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState API responded with unexpected status code %d while retrieving service states for Service ID %s. Full response: %v", res.StatusCode(), state.ServiceId, strings.TrimSpace(res.String())), nil))
 	}
 	if len(stackStateResponse.ViewSnapshotResponse.Components) == 0 {
 		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState returned no components for Service ID %s.", state.ServiceId), nil))

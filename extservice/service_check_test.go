@@ -234,18 +234,18 @@ func TestServiceCheck(t *testing.T) {
 		require.Equal(t, (*status.Metrics)[0].Metric["state"], "danger")
 	})
 
-	t.Run("status error on api maps to UNKNOWN", func(t *testing.T) {
+	t.Run("status error on api results in error", func(t *testing.T) {
 		state := serviceCheckState(statusCheckModeAtLeastOnce)
-		response := apiResponseWithStatus(500)
+		response := apiResponseWithStatus(403)
 		wrapper := serviceResponseWithState("DEVIATING")
 		mockedApi := new(getSnapshotApiMock)
 		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(response, wrapper, nil)
 
 		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
-		require.NoError(t, err)
-		require.NotNil(t, status)
-		require.False(t, status.Completed)
-		require.Equal(t, (*status.Metrics)[0].Metric["state"], "warn")
+		require.Error(t, err)
+		require.Nil(t, status)
+		require.Contains(t, err.Error(), "403")
+		require.Contains(t, err.Error(), "Service ID 123")
 	})
 
 	t.Run("connection issue results in error", func(t *testing.T) {
