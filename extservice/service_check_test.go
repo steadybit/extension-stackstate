@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -261,18 +262,135 @@ func TestServiceCheck(t *testing.T) {
 		require.False(t, status.Completed)
 		require.Nil(t, status.Error)
 
-		// never saw the expected status: fail at the end, naming the API error
+		// StackState never answered: fail at the end, naming the API error
 		state.End = time.Now().Add(-1 * time.Hour)
 		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
 		require.NoError(t, err)
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
-		require.Contains(t, status.Error.Title, "Last API error")
+		require.Contains(t, status.Error.Title, "StackState never answered")
+		require.Contains(t, status.Error.Title, "Test error")
+	})
+
+	t.Run("at least once mode with an answer but never the expected status names the last API error", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAtLeastOnce)
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(200), serviceResponseWithState("DEVIATING"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.Nil(t, status.Error)
+
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Unset()
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+		state.End = time.Now().Add(-1 * time.Hour)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.True(t, status.Completed)
+		require.NotNil(t, status.Error)
+		require.Contains(t, status.Error.Title, "didn't have status 'CLEAR' at least once. Last API error")
+		require.Contains(t, status.Error.Title, "503")
+	})
+
+	t.Run("a tolerated API error is reported as a warning when it starts or changes", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAtLeastOnce)
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.NotNil(t, status.Messages)
+		require.Len(t, *status.Messages, 1)
+		message := (*status.Messages)[0]
+		require.Equal(t, action_kit_api.Warn, *message.Level)
+		require.Contains(t, message.Message, "service 'test' (id 123)")
+		require.Contains(t, message.Message, "503")
+
+		// the same error again: not repeated
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.Nil(t, status.Messages)
+
+		// a different error: reported
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Unset()
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(429), serviceResponseWithState("CLEAR"), nil)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.NotNil(t, status.Messages)
+		require.Contains(t, (*status.Messages)[0].Message, "429")
+
+		// an answer, then the same error again: reported again
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Unset()
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(200), serviceResponseWithState("CLEAR"), nil)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.Nil(t, status.Messages)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Unset()
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(429), serviceResponseWithState("CLEAR"), nil)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.NotNil(t, status.Messages)
+	})
+
+	t.Run("without expected status a check where StackState never answered fails naming the last API error", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAllTheTime)
+		state.ExpectedStatus = ""
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.False(t, status.Completed)
+		require.Nil(t, status.Error)
+
+		state.End = time.Now().Add(-1 * time.Hour)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.True(t, status.Completed)
+		require.NotNil(t, status.Error)
+		require.Equal(t, action_kit_api.Failed, *status.Error.Status)
+		require.Contains(t, status.Error.Title, "StackState never answered")
+		require.Contains(t, status.Error.Title, "503")
+	})
+
+	t.Run("without expected status one answer is enough for later API errors to be tolerated", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAllTheTime)
+		state.ExpectedStatus = ""
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(200), serviceResponseWithState("DEVIATING"), nil)
+
+		status, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.Nil(t, status.Error)
+		require.NotNil(t, status.Metrics)
+
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Unset()
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
+		state.End = time.Now().Add(-1 * time.Hour)
+		status, err = MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.NoError(t, err)
+		require.True(t, status.Completed)
+		require.Nil(t, status.Error)
+		require.NotNil(t, status.Messages)
+	})
+
+	t.Run("the response body in an API error is capped", func(t *testing.T) {
+		state := serviceCheckState(statusCheckModeAllTheTime)
+		response := apiResponseWithStatus(403)
+		response.SetBody([]byte(strings.Repeat("x", 5000)))
+		mockedApi := new(getSnapshotApiMock)
+		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(response, serviceResponseWithState("CLEAR"), nil)
+
+		_, err := MonitorStatusCheckStatus(context.TODO(), &state, mockedApi)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), strings.Repeat("x", maxErrorBody)+"…(truncated)")
+		require.NotContains(t, err.Error(), strings.Repeat("x", maxErrorBody+1))
 	})
 
 	t.Run("5xx in at least once mode does not fail a check that saw the expected status", func(t *testing.T) {
 		state := serviceCheckState(statusCheckModeAtLeastOnce)
 		state.StatusCheckSuccess = true // an earlier poll saw the expected status
+		state.ApiAnswered = true
 		state.End = time.Now().Add(-1 * time.Hour)
 		mockedApi := new(getSnapshotApiMock)
 		mockedApi.On("GetServiceSnapshot", mock.Anything, mock.Anything).Return(apiResponseWithStatus(503), serviceResponseWithState("CLEAR"), nil)
