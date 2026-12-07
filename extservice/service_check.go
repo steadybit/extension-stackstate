@@ -10,8 +10,10 @@ package extservice
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-resty/resty/v2"
@@ -44,6 +46,15 @@ type ServiceStatusCheckState struct {
 	// DeviationTitle remembers the first observed deviation in 'All the time' + fail-at-end mode
 	// (FailEarly = false) so it can be reported once the step ends.
 	DeviationTitle string
+	// LastApiError remembers the last transient API error (transport error, 429 or 5xx) tolerated in
+	// 'At least once' mode or without an expected status, so a failing check can name it.
+	LastApiError string
+	// ApiFailing is true while the latest poll ended in a tolerated API error. A tolerated error is reported (pod
+	// log and run log) when such a run of failing polls starts or when its error text changes, not on every poll.
+	ApiFailing bool
+	// ApiAnswered is true once a poll got an answer from StackState. A check that ends without a single answer
+	// fails, also without an expected status.
+	ApiAnswered bool
 }
 
 type GetSnapshotApi interface {
@@ -228,11 +239,50 @@ func (m *ServiceStatusCheckAction) Status(ctx context.Context, state *ServiceSta
 
 func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckState, api GetSnapshotApi) (*action_kit_api.StatusResult, error) {
 	now := time.Now()
-	component, err := loadServiceComponent(ctx, state, api)
-	if err != nil {
-		return nil, err
-	}
 	completed := now.After(state.End)
+	component, err, transient := loadServiceComponent(ctx, state, api)
+	if err != nil {
+		// A transient error is a poll without an observation where a later poll can still pass the check: in
+		// 'At least once' mode, or without an expected status. Anything else, like a 4xx (wrong credentials or
+		// service id) or any error in 'All the time' mode, fails the check at once.
+		tolerated := transient && (len(state.ExpectedStatus) == 0 || state.StatusCheckMode == statusCheckModeAtLeastOnce)
+		if !tolerated {
+			return nil, err
+		}
+		errorText := apiErrorText(err)
+		var messages *action_kit_api.Messages
+		if !state.ApiFailing || errorText != state.LastApiError {
+			log.Warn().Str("serviceId", state.ServiceId).Str("serviceName", state.ServiceName).
+				Msgf("StackState API error, skipping this poll of the service status: %s", errorText)
+			messages = &action_kit_api.Messages{{
+				Level:   new(action_kit_api.Warn),
+				Message: fmt.Sprintf("StackState API error, skipping this poll of service '%s' (id %s): %s", state.ServiceName, state.ServiceId, errorText),
+			}}
+		}
+		state.ApiFailing = true
+		state.LastApiError = errorText
+		var checkError *action_kit_api.ActionKitError
+		if completed && !state.ApiAnswered {
+			checkError = new(action_kit_api.ActionKitError{
+				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (id %s): %s",
+					state.ServiceName,
+					state.ServiceId,
+					state.LastApiError),
+				Status: extutil.Ptr(action_kit_api.Failed),
+			})
+		} else if completed && len(state.ExpectedStatus) > 0 && !state.StatusCheckSuccess {
+			checkError = new(action_kit_api.ActionKitError{
+				Title: fmt.Sprintf("Service (id %s) didn't have status '%s' at least once. Last API error: %s",
+					state.ServiceId,
+					state.ExpectedStatus,
+					state.LastApiError),
+				Status: extutil.Ptr(action_kit_api.Failed),
+			})
+		}
+		return &action_kit_api.StatusResult{Completed: completed, Error: checkError, Messages: messages}, nil
+	}
+	state.ApiAnswered = true
+	state.ApiFailing = false
 
 	var checkError *action_kit_api.ActionKitError
 	if len(state.ExpectedStatus) > 0 {
@@ -269,11 +319,15 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				state.StatusCheckSuccess = true
 			}
 			if completed && !state.StatusCheckSuccess {
+				title := fmt.Sprintf("Service '%s' (id %s) didn't have status '%s' at least once.",
+					component.Name,
+					state.ServiceId,
+					state.ExpectedStatus)
+				if state.LastApiError != "" {
+					title += " Some polls failed, last API error: " + state.LastApiError
+				}
 				checkError = new(action_kit_api.ActionKitError{
-					Title: fmt.Sprintf("Service '%s' (id %s) didn't have status '%s' at least once.",
-						component.Name,
-						state.ServiceId,
-						state.ExpectedStatus),
+					Title:  title,
 					Status: extutil.Ptr(action_kit_api.Failed),
 				})
 			}
@@ -289,30 +343,40 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 	}, nil
 }
 
-func loadServiceComponent(ctx context.Context, state *ServiceStatusCheckState, api GetSnapshotApi) (*Component, error) {
+// loadServiceComponent returns the service's component, or an error and whether it is transient: a transport
+// error, 429 or 5xx may pass with the next poll, a 4xx or a missing component won't.
+func loadServiceComponent(ctx context.Context, state *ServiceStatusCheckState, api GetSnapshotApi) (*Component, *extension_kit.ExtensionError, bool) {
 	res, stackStateResponse, err := api.GetServiceSnapshot(ctx, state.ServiceId)
 	if err != nil {
-		return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to retrieve service states from StackState for Service ID %s.", state.ServiceId), err))
+		return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to retrieve service states from StackState for Service ID %s.", state.ServiceId), err)), true
 	}
 	if !res.IsSuccess() {
-		log.Error().Msgf("StackState API responded with unexpected status code %d while retrieving service states for Service ID %s. Full response: %v", res.StatusCode(), state.ServiceId, res.String())
-		serviceIdInt, parseErr := strconv.Atoi(state.ServiceId)
-		if parseErr != nil {
-			return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to parse int %s", state.ServiceId), parseErr))
-		}
-		return &Component{
-			Id:   serviceIdInt,
-			Name: state.ServiceName,
-			State: State{
-				HealthState: "UNKNOWN",
-			},
-			Identifiers: []string{fmt.Sprintf("urn:service:/%s:%s:%s", state.ClusterName, state.ServiceName, state.ServiceId)},
-		}, nil
+		transient := res.StatusCode() == http.StatusTooManyRequests || res.StatusCode() >= 500
+		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState API responded with unexpected status code %d while retrieving service states for Service ID %s. Full response: %v", res.StatusCode(), state.ServiceId, errorBody(res)), nil)), transient
 	}
 	if len(stackStateResponse.ViewSnapshotResponse.Components) == 0 {
-		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState returned no components for Service ID %s.", state.ServiceId), nil))
+		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState returned no components for Service ID %s.", state.ServiceId), nil)), false
 	}
-	return &stackStateResponse.ViewSnapshotResponse.Components[0], nil
+	return &stackStateResponse.ViewSnapshotResponse.Components[0], nil, false
+}
+
+// maxErrorBody caps the response body in an error: a proxy in front of the API may answer with a full HTML page.
+const maxErrorBody = 1024
+
+func errorBody(res *resty.Response) string {
+	body := strings.TrimSpace(res.String())
+	if len(body) > maxErrorBody {
+		body = body[:maxErrorBody] + "…(truncated)"
+	}
+	return body
+}
+
+// apiErrorText is the error's title and, for a transport error, its cause.
+func apiErrorText(err *extension_kit.ExtensionError) string {
+	if err.Detail != nil && *err.Detail != "" {
+		return err.Title + " " + *err.Detail
+	}
+	return err.Title
 }
 
 func toMetric(service *Component, now time.Time) *action_kit_api.Metric {

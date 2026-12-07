@@ -61,7 +61,7 @@ func TestWithMinikube(t *testing.T) {
 		},
 		{
 			Name: "service check errors",
-			Test: testServiceCheck(server, "STATUS-500", "CLEAR", action_kit_api.Failed),
+			Test: testServiceCheckApiError(server),
 		},
 		{
 			Name: "service check fails early by default",
@@ -109,6 +109,17 @@ func runServiceCheck(t *testing.T, e *e2e.Extension, config serviceCheckConfig) 
 	}
 	err = action.Wait()
 	return time.Since(start), err
+}
+
+// testServiceCheckApiError: an API error in 'All the time' mode errors the check with the status code, instead of
+// being reported as a failed check.
+func testServiceCheckApiError(server *mockServer) func(t *testing.T, minikube *e2e.Minikube, e *e2e.Extension) {
+	return func(t *testing.T, _ *e2e.Minikube, e *e2e.Extension) {
+		server.setState("STATUS-500")
+		_, err := runServiceCheck(t, e, serviceCheckConfig{Duration: 5_000, ExpectedStatus: "CLEAR"})
+		require.ErrorContains(t, err, "status code 500")
+		require.NotContains(t, err.Error(), "[failed]")
+	}
 }
 
 func testServiceCheck(server *mockServer, status, expectedStatus string, wantedActionStatus action_kit_api.ActionKitErrorStatus) func(t *testing.T, minikube *e2e.Minikube, e *e2e.Extension) {
