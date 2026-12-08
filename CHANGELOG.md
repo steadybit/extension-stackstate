@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix: an authentication error is reported as an error instead of the status UNKNOWN
+
 ## v1.0.40
 
 - chore(deps): bump github.com/KimMachineGun/automemlimit
