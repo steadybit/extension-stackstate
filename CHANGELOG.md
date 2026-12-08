@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## v1.0.41
 
+- chore(deps): bump extension-kit to v1.13.1 and discovery-kit SDK to v1.5.1
+- chore(deps): update action_kit_sdk to v1.4.3 and discovery_kit_sdk to v1.5.2
+- chore(deps): update discovery_kit_sdk to v1.5.3
+- chore(deps): update discovery_kit_sdk to v1.6.0
+- chore: expect an API error for a 500 in the e2e service check
+- chore: fail the service status check on API errors
+- chore: log failed StackState API calls at error level
+- chore: report tolerated StackState errors and fail when it never answered
+- chore: stop passing the unused token to ghcr-cleanup (#175)
+- chore: tolerate transient StackState errors in at least once mode
 - fix: an authentication error is reported as an error instead of the status UNKNOWN
 
 ## v1.0.40
