@@ -13,6 +13,7 @@
 - chore: stop passing the unused token to ghcr-cleanup (#175)
 - chore: tolerate transient StackState errors in at least once mode
 - fix: an authentication error is reported as an error instead of the status UNKNOWN
+- fix: targets no longer disappear while the extension runs its first discovery after a restart. Until that discovery has finished, the extension tells the agent that it is not ready yet instead of reporting no targets, and the agent keeps the targets it already had. Needs [agent 2.5.1](https://changelog.steadybit.com/#agent-2.5.1) or later.
 
 ## v1.0.40
 
