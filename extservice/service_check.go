@@ -72,8 +72,8 @@ func (m *ServiceStatusCheckAction) NewEmptyState() ServiceStatusCheckState {
 func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.check", serviceTargetType),
-		Label:       "StackState Service",
-		Description: "collects information about the service status and optionally verifies that the status has an expected status.",
+		Label:       "StackState service",
+		Description: "Collects information about the service status and optionally verifies that the status has an expected status.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(serviceIcon),
 		TargetSelection: new(action_kit_api.TargetSelection{
@@ -81,7 +81,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			QuantityRestriction: extutil.Ptr(action_kit_api.QuantityRestrictionAll),
 			SelectionTemplates: new([]action_kit_api.TargetSelectionTemplate{
 				{
-					Label:       "service name",
+					Label:       "Service name",
 					Description: new("Find service by cluster, namespace and service"),
 					Query:       "k8s.cluster-name=\"\" AND k8s.namespace=\"\" AND k8s.service.name=\"\"",
 				},
@@ -103,24 +103,24 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			},
 			{
 				Name:        "expectedStatus",
-				Label:       "Expected Status",
+				Label:       "Expected status",
 				Description: new(""),
 				Type:        action_kit_api.ActionParameterTypeString,
 				Options: new([]action_kit_api.ParameterOption{
 					action_kit_api.ExplicitParameterOption{
-						Label: "CLEAR",
+						Label: "Clear",
 						Value: "CLEAR",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "DEVIATING",
+						Label: "Deviating",
 						Value: "DEVIATING",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "CRITICAL",
+						Label: "Critical",
 						Value: "CRITICAL",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "UNKNOWN",
+						Label: "Unknown",
 						Value: "UNKNOWN",
 					},
 				}),
@@ -129,7 +129,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "statusCheckMode",
-				Label:        "Status Check Mode",
+				Label:        "Status check mode",
 				Description:  new("How often should the status be expected?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new(statusCheckModeAllTheTime),
@@ -159,7 +159,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 		Widgets: new([]action_kit_api.Widget{
 			action_kit_api.StateOverTimeWidget{
 				Type:  action_kit_api.ComSteadybitWidgetStateOverTime,
-				Title: "StackState Service Status",
+				Title: "StackState service status",
 				Identity: action_kit_api.StateOverTimeWidgetIdentityConfig{
 					From: attributeServiceId,
 				},
@@ -189,7 +189,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 func (m *ServiceStatusCheckAction) Prepare(_ context.Context, state *ServiceStatusCheckState, request action_kit_api.PrepareActionRequestBody) (*action_kit_api.PrepareResult, error) {
 	serviceId := request.Target.Attributes[attributeServiceId]
 	if len(serviceId) == 0 {
-		return nil, new(extension_kit.ToError("Target is missing the 'stackstate.service.id' attribute.", nil))
+		return nil, new(extension_kit.ToError("Target is missing the 'stackstate.service.id' attribute", nil))
 	}
 
 	duration := request.Config["duration"].(float64)
@@ -256,7 +256,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				Msgf("StackState API error, skipping this poll of the service status: %s", errorText)
 			messages = &action_kit_api.Messages{{
 				Level:   new(action_kit_api.Warn),
-				Message: fmt.Sprintf("StackState API error, skipping this poll of service '%s' (id %s): %s", state.ServiceName, state.ServiceId, errorText),
+				Message: fmt.Sprintf("StackState API error, skipping this poll of service '%s' (ID %s): %s", state.ServiceName, state.ServiceId, errorText),
 			}}
 		}
 		state.ApiFailing = true
@@ -264,18 +264,16 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 		var checkError *action_kit_api.ActionKitError
 		if completed && !state.ApiAnswered {
 			checkError = new(action_kit_api.ActionKitError{
-				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (id %s): %s",
+				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (ID %s)",
 					state.ServiceName,
-					state.ServiceId,
-					state.LastApiError),
+					state.ServiceId),
+				Detail: new("Last API error: " + state.LastApiError),
 				Status: extutil.Ptr(action_kit_api.Failed),
 			})
 		} else if completed && len(state.ExpectedStatus) > 0 && !state.StatusCheckSuccess {
 			checkError = new(action_kit_api.ActionKitError{
-				Title: fmt.Sprintf("Service (id %s) didn't have status '%s' at least once. Last API error: %s",
-					state.ServiceId,
-					state.ExpectedStatus,
-					state.LastApiError),
+				Title:  fmt.Sprintf("Service (ID %s) didn't have status '%s' at least once", state.ServiceId, state.ExpectedStatus),
+				Detail: new("Last API error: " + state.LastApiError),
 				Status: extutil.Ptr(action_kit_api.Failed),
 			})
 		}
@@ -292,7 +290,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				if state.FailEarly {
 					// Fail as soon as a deviating status is observed (present tense - it is deviating now).
 					checkError = new(action_kit_api.ActionKitError{
-						Title: fmt.Sprintf("Service '%s' (id %s) has status '%s' whereas '%s' is expected.",
+						Title: fmt.Sprintf("Service '%s' (ID %s) has status '%s' whereas '%s' is expected",
 							component.Name,
 							state.ServiceId,
 							componentHealthState,
@@ -301,7 +299,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 					})
 				} else if state.DeviationTitle == "" {
 					// Remember the first deviation to report at the end (past tense - it may have recovered).
-					state.DeviationTitle = fmt.Sprintf("Service '%s' (id %s) had status '%s' whereas '%s' is expected.",
+					state.DeviationTitle = fmt.Sprintf("Service '%s' (ID %s) had status '%s' whereas '%s' is expected",
 						component.Name,
 						state.ServiceId,
 						componentHealthState,
@@ -319,17 +317,17 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				state.StatusCheckSuccess = true
 			}
 			if completed && !state.StatusCheckSuccess {
-				title := fmt.Sprintf("Service '%s' (id %s) didn't have status '%s' at least once.",
+				title := fmt.Sprintf("Service '%s' (ID %s) didn't have status '%s' at least once",
 					component.Name,
 					state.ServiceId,
 					state.ExpectedStatus)
-				if state.LastApiError != "" {
-					title += " Some polls failed, last API error: " + state.LastApiError
-				}
 				checkError = new(action_kit_api.ActionKitError{
 					Title:  title,
 					Status: extutil.Ptr(action_kit_api.Failed),
 				})
+				if state.LastApiError != "" {
+					checkError.Detail = new("Some polls failed. Last API error: " + state.LastApiError)
+				}
 			}
 		}
 	}
@@ -348,14 +346,14 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 func loadServiceComponent(ctx context.Context, state *ServiceStatusCheckState, api GetSnapshotApi) (*Component, *extension_kit.ExtensionError, bool) {
 	res, stackStateResponse, err := api.GetServiceSnapshot(ctx, state.ServiceId)
 	if err != nil {
-		return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to retrieve service states from StackState for Service ID %s.", state.ServiceId), err)), true
+		return nil, new(extension_kit.ToError(fmt.Sprintf("Failed to retrieve service states from StackState for service ID %s", state.ServiceId), err)), true
 	}
 	if !res.IsSuccess() {
 		transient := res.StatusCode() == http.StatusTooManyRequests || res.StatusCode() >= 500
-		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState API responded with unexpected status code %d while retrieving service states for Service ID %s. Full response: %v", res.StatusCode(), state.ServiceId, errorBody(res)), nil)), transient
+		return nil, new(extension_kit.ExtensionError{Title: fmt.Sprintf("StackState API responded with unexpected status code %d while retrieving service states for service ID %s", res.StatusCode(), state.ServiceId), Detail: new(fmt.Sprintf("Full response: %v", errorBody(res)))}), transient
 	}
 	if len(stackStateResponse.ViewSnapshotResponse.Components) == 0 {
-		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState returned no components for Service ID %s.", state.ServiceId), nil)), false
+		return nil, new(extension_kit.ToError(fmt.Sprintf("StackState returned no components for service ID %s", state.ServiceId), nil)), false
 	}
 	return &stackStateResponse.ViewSnapshotResponse.Components[0], nil, false
 }
@@ -374,7 +372,7 @@ func errorBody(res *resty.Response) string {
 // apiErrorText is the error's title and, for a transport error, its cause.
 func apiErrorText(err *extension_kit.ExtensionError) string {
 	if err.Detail != nil && *err.Detail != "" {
-		return err.Title + " " + *err.Detail
+		return err.Title + ": " + *err.Detail
 	}
 	return err.Title
 }

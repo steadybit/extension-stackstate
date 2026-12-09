@@ -246,7 +246,7 @@ func TestServiceCheck(t *testing.T) {
 		require.Error(t, err)
 		require.Nil(t, status)
 		require.Contains(t, err.Error(), "403")
-		require.Contains(t, err.Error(), "Service ID 123")
+		require.Contains(t, err.Error(), "service ID 123")
 	})
 
 	t.Run("connection issue is tolerated in at least once mode until the end", func(t *testing.T) {
@@ -269,7 +269,7 @@ func TestServiceCheck(t *testing.T) {
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
 		require.Contains(t, status.Error.Title, "StackState never answered")
-		require.Contains(t, status.Error.Title, "Test error")
+		require.Contains(t, *status.Error.Detail, "Test error")
 	})
 
 	t.Run("at least once mode with an answer but never the expected status names the last API error", func(t *testing.T) {
@@ -288,8 +288,9 @@ func TestServiceCheck(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
-		require.Contains(t, status.Error.Title, "didn't have status 'CLEAR' at least once. Last API error")
-		require.Contains(t, status.Error.Title, "503")
+		require.Contains(t, status.Error.Title, "didn't have status 'CLEAR' at least once")
+		require.Contains(t, *status.Error.Detail, "Last API error")
+		require.Contains(t, *status.Error.Detail, "503")
 	})
 
 	t.Run("a tolerated API error is reported as a warning when it starts or changes", func(t *testing.T) {
@@ -303,7 +304,7 @@ func TestServiceCheck(t *testing.T) {
 		require.Len(t, *status.Messages, 1)
 		message := (*status.Messages)[0]
 		require.Equal(t, action_kit_api.Warn, *message.Level)
-		require.Contains(t, message.Message, "service 'test' (id 123)")
+		require.Contains(t, message.Message, "service 'test' (ID 123)")
 		require.Contains(t, message.Message, "503")
 
 		// the same error again: not repeated
@@ -350,7 +351,7 @@ func TestServiceCheck(t *testing.T) {
 		require.NotNil(t, status.Error)
 		require.Equal(t, action_kit_api.Failed, *status.Error.Status)
 		require.Contains(t, status.Error.Title, "StackState never answered")
-		require.Contains(t, status.Error.Title, "503")
+		require.Contains(t, *status.Error.Detail, "503")
 	})
 
 	t.Run("without expected status one answer is enough for later API errors to be tolerated", func(t *testing.T) {
