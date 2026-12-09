@@ -269,7 +269,7 @@ func TestServiceCheck(t *testing.T) {
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
 		require.Contains(t, status.Error.Title, "StackState never answered")
-		require.Contains(t, status.Error.Title, "Test error")
+		require.Contains(t, *status.Error.Detail, "Test error")
 	})
 
 	t.Run("at least once mode with an answer but never the expected status names the last API error", func(t *testing.T) {

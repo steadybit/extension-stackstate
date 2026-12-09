@@ -264,10 +264,10 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 		var checkError *action_kit_api.ActionKitError
 		if completed && !state.ApiAnswered {
 			checkError = new(action_kit_api.ActionKitError{
-				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (ID %s): %s",
+				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (ID %s)",
 					state.ServiceName,
-					state.ServiceId,
-					state.LastApiError),
+					state.ServiceId),
+				Detail: new("Last API error: " + state.LastApiError),
 				Status: extutil.Ptr(action_kit_api.Failed),
 			})
 		} else if completed && len(state.ExpectedStatus) > 0 && !state.StatusCheckSuccess {
@@ -321,13 +321,13 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 					component.Name,
 					state.ServiceId,
 					state.ExpectedStatus)
-				if state.LastApiError != "" {
-					title += " Some polls failed, last API error: " + state.LastApiError
-				}
 				checkError = new(action_kit_api.ActionKitError{
 					Title:  title,
 					Status: extutil.Ptr(action_kit_api.Failed),
 				})
+				if state.LastApiError != "" {
+					checkError.Detail = new("Some polls failed. Last API error: " + state.LastApiError)
+				}
 			}
 		}
 	}
