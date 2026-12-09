@@ -54,7 +54,7 @@ func (d *serviceDiscovery) Describe() discovery_kit_api.DiscoveryDescription {
 func (d *serviceDiscovery) DescribeTarget() discovery_kit_api.TargetDescription {
 	return discovery_kit_api.TargetDescription{
 		Id:       serviceTargetType,
-		Label:    discovery_kit_api.PluralLabel{One: "StackState Service", Other: "StackState Services"},
+		Label:    discovery_kit_api.PluralLabel{One: "StackState service", Other: "StackState services"},
 		Category: new("monitoring"),
 		Version:  extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:     new(serviceIcon),

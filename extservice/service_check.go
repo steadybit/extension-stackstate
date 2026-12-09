@@ -72,8 +72,8 @@ func (m *ServiceStatusCheckAction) NewEmptyState() ServiceStatusCheckState {
 func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.check", serviceTargetType),
-		Label:       "StackState Service",
-		Description: "collects information about the service status and optionally verifies that the status has an expected status.",
+		Label:       "StackState service",
+		Description: "Collects information about the service status and optionally verifies that the status has an expected status.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(serviceIcon),
 		TargetSelection: new(action_kit_api.TargetSelection{
@@ -81,7 +81,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			QuantityRestriction: extutil.Ptr(action_kit_api.QuantityRestrictionAll),
 			SelectionTemplates: new([]action_kit_api.TargetSelectionTemplate{
 				{
-					Label:       "service name",
+					Label:       "Service name",
 					Description: new("Find service by cluster, namespace and service"),
 					Query:       "k8s.cluster-name=\"\" AND k8s.namespace=\"\" AND k8s.service.name=\"\"",
 				},
@@ -103,24 +103,24 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			},
 			{
 				Name:        "expectedStatus",
-				Label:       "Expected Status",
+				Label:       "Expected status",
 				Description: new(""),
 				Type:        action_kit_api.ActionParameterTypeString,
 				Options: new([]action_kit_api.ParameterOption{
 					action_kit_api.ExplicitParameterOption{
-						Label: "CLEAR",
+						Label: "Clear",
 						Value: "CLEAR",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "DEVIATING",
+						Label: "Deviating",
 						Value: "DEVIATING",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "CRITICAL",
+						Label: "Critical",
 						Value: "CRITICAL",
 					},
 					action_kit_api.ExplicitParameterOption{
-						Label: "UNKNOWN",
+						Label: "Unknown",
 						Value: "UNKNOWN",
 					},
 				}),
@@ -129,7 +129,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "statusCheckMode",
-				Label:        "Status Check Mode",
+				Label:        "Status check mode",
 				Description:  new("How often should the status be expected?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new(statusCheckModeAllTheTime),
