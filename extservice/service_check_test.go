@@ -351,7 +351,7 @@ func TestServiceCheck(t *testing.T) {
 		require.NotNil(t, status.Error)
 		require.Equal(t, action_kit_api.Failed, *status.Error.Status)
 		require.Contains(t, status.Error.Title, "StackState never answered")
-		require.Contains(t, status.Error.Title, "503")
+		require.Contains(t, *status.Error.Detail, "503")
 	})
 
 	t.Run("without expected status one answer is enough for later API errors to be tolerated", func(t *testing.T) {
