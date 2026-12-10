@@ -73,7 +73,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.check", serviceTargetType),
 		Label:       "StackState service",
-		Description: "Collects information about the service status and optionally verifies that the status has an expected status.",
+		Description: "Collects the service status and optionally verifies that it matches the expected status.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(serviceIcon),
 		TargetSelection: new(action_kit_api.TargetSelection{
@@ -129,8 +129,8 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			},
 			{
 				Name:         "statusCheckMode",
-				Label:        "Status check mode",
-				Description:  new("How often should the status be expected?"),
+				Label:        "Check mode",
+				Description:  new("Should the step succeed if the expected status is observed at least once or all the time?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new(statusCheckModeAllTheTime),
 				Options: new([]action_kit_api.ParameterOption{
@@ -149,7 +149,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			{
 				Name:         "failEarly",
 				Label:        "Fail early",
-				Description:  new("If enabled, the check fails as soon as a deviating status is observed. If disabled, the check keeps collecting events for the whole duration and only fails at the end of the step. Only affects the 'All the time' mode; 'At least once' can only be evaluated at the end of the step."),
+				Description:  new("If enabled, the check fails as soon as a deviating status is observed. If disabled, the check keeps collecting events for the whole duration and only fails at the end of the step. Only affects the \"All the time\" mode; \"At least once\" can only be evaluated at the end of the step."),
 				Type:         action_kit_api.ActionParameterTypeBoolean,
 				DefaultValue: new("true"),
 				Required:     new(false),
@@ -189,7 +189,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 func (m *ServiceStatusCheckAction) Prepare(_ context.Context, state *ServiceStatusCheckState, request action_kit_api.PrepareActionRequestBody) (*action_kit_api.PrepareResult, error) {
 	serviceId := request.Target.Attributes[attributeServiceId]
 	if len(serviceId) == 0 {
-		return nil, new(extension_kit.ToError("Target is missing the 'stackstate.service.id' attribute", nil))
+		return nil, new(extension_kit.ToError("Target is missing the \"stackstate.service.id\" attribute", nil))
 	}
 
 	duration := request.Config["duration"].(float64)
@@ -256,7 +256,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				Msgf("StackState API error, skipping this poll of the service status: %s", errorText)
 			messages = &action_kit_api.Messages{{
 				Level:   new(action_kit_api.Warn),
-				Message: fmt.Sprintf("StackState API error, skipping this poll of service '%s' (ID %s): %s", state.ServiceName, state.ServiceId, errorText),
+				Message: fmt.Sprintf("StackState API error, skipping this poll of service \"%s\" (ID %s): %s", state.ServiceName, state.ServiceId, errorText),
 			}}
 		}
 		state.ApiFailing = true
@@ -264,7 +264,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 		var checkError *action_kit_api.ActionKitError
 		if completed && !state.ApiAnswered {
 			checkError = new(action_kit_api.ActionKitError{
-				Title: fmt.Sprintf("StackState never answered during the check of service '%s' (ID %s)",
+				Title: fmt.Sprintf("StackState never answered during the check of service \"%s\" (ID %s)",
 					state.ServiceName,
 					state.ServiceId),
 				Detail: new("Last API error: " + state.LastApiError),
@@ -272,7 +272,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 			})
 		} else if completed && len(state.ExpectedStatus) > 0 && !state.StatusCheckSuccess {
 			checkError = new(action_kit_api.ActionKitError{
-				Title:  fmt.Sprintf("Service (ID %s) didn't have status '%s' at least once", state.ServiceId, state.ExpectedStatus),
+				Title:  fmt.Sprintf("Service (ID %s) didn't have status \"%s\" at least once", state.ServiceId, state.ExpectedStatus),
 				Detail: new("Last API error: " + state.LastApiError),
 				Status: extutil.Ptr(action_kit_api.Failed),
 			})
@@ -290,7 +290,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				if state.FailEarly {
 					// Fail as soon as a deviating status is observed (present tense - it is deviating now).
 					checkError = new(action_kit_api.ActionKitError{
-						Title: fmt.Sprintf("Service '%s' (ID %s) has status '%s' whereas '%s' is expected",
+						Title: fmt.Sprintf("Service \"%s\" (ID %s) has status \"%s\" whereas \"%s\" is expected",
 							component.Name,
 							state.ServiceId,
 							componentHealthState,
@@ -299,7 +299,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 					})
 				} else if state.DeviationTitle == "" {
 					// Remember the first deviation to report at the end (past tense - it may have recovered).
-					state.DeviationTitle = fmt.Sprintf("Service '%s' (ID %s) had status '%s' whereas '%s' is expected",
+					state.DeviationTitle = fmt.Sprintf("Service \"%s\" (ID %s) had status \"%s\" whereas \"%s\" is expected",
 						component.Name,
 						state.ServiceId,
 						componentHealthState,
@@ -317,7 +317,7 @@ func MonitorStatusCheckStatus(ctx context.Context, state *ServiceStatusCheckStat
 				state.StatusCheckSuccess = true
 			}
 			if completed && !state.StatusCheckSuccess {
-				title := fmt.Sprintf("Service '%s' (ID %s) didn't have status '%s' at least once",
+				title := fmt.Sprintf("Service \"%s\" (ID %s) didn't have status \"%s\" at least once",
 					component.Name,
 					state.ServiceId,
 					state.ExpectedStatus)

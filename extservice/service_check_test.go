@@ -288,7 +288,7 @@ func TestServiceCheck(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
-		require.Contains(t, status.Error.Title, "didn't have status 'CLEAR' at least once")
+		require.Contains(t, status.Error.Title, "didn't have status \"CLEAR\" at least once")
 		require.Contains(t, *status.Error.Detail, "Last API error")
 		require.Contains(t, *status.Error.Detail, "503")
 	})
@@ -304,7 +304,7 @@ func TestServiceCheck(t *testing.T) {
 		require.Len(t, *status.Messages, 1)
 		message := (*status.Messages)[0]
 		require.Equal(t, action_kit_api.Warn, *message.Level)
-		require.Contains(t, message.Message, "service 'test' (ID 123)")
+		require.Contains(t, message.Message, "service \"test\" (ID 123)")
 		require.Contains(t, message.Message, "503")
 
 		// the same error again: not repeated
@@ -503,7 +503,7 @@ func TestServiceCheckFailEarly(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, status.Completed)
 		require.NotNil(t, status.Error)
-		require.Contains(t, status.Error.Title, "had status 'DEVIATING'")
+		require.Contains(t, status.Error.Title, "had status \"DEVIATING\"")
 	})
 
 	t.Run("allTheTime fail at end passes without deviation", func(t *testing.T) {
