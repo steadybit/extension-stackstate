@@ -73,7 +73,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 	return action_kit_api.ActionDescription{
 		Id:          fmt.Sprintf("%s.check", serviceTargetType),
 		Label:       "StackState service",
-		Description: "Collects information about the service status and optionally verifies that the status has an expected status.",
+		Description: "Collects the service status and optionally verifies that it matches the expected status.",
 		Version:     extbuild.GetSemverVersionStringOrUnknown(),
 		Icon:        new(serviceIcon),
 		TargetSelection: new(action_kit_api.TargetSelection{
