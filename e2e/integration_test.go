@@ -140,7 +140,7 @@ func testServiceCheckFailsEarlyByDefault(server *mockServer) func(t *testing.T, 
 
 		elapsed, err := runServiceCheck(t, e, serviceCheckConfig{Duration: 10_000, ExpectedStatus: "CLEAR"})
 
-		require.ErrorContains(t, err, "has status 'DEVIATING'")
+		require.ErrorContains(t, err, "has status \"DEVIATING\"")
 		require.Less(t, elapsed, 8*time.Second, "check with failEarly unset must fail on the first deviating status, well before the step duration")
 	}
 }
@@ -155,7 +155,7 @@ func testServiceCheckFailEarlyDisabledFailsAtEnd(server *mockServer) func(t *tes
 		failEarly := false
 		elapsed, err := runServiceCheck(t, e, serviceCheckConfig{Duration: 6_000, ExpectedStatus: "CLEAR", FailEarly: &failEarly})
 
-		require.ErrorContains(t, err, "had status 'DEVIATING'")
+		require.ErrorContains(t, err, "had status \"DEVIATING\"")
 		require.GreaterOrEqual(t, elapsed, 6*time.Second, "check with failEarly disabled must run for the whole step duration")
 	}
 }
