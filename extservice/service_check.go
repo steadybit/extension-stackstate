@@ -130,7 +130,7 @@ func (m *ServiceStatusCheckAction) Describe() action_kit_api.ActionDescription {
 			{
 				Name:         "statusCheckMode",
 				Label:        "Check mode",
-				Description:  new("Should the step succeed if the expected state is observed at least once or all the time?"),
+				Description:  new("Should the step succeed if the expected status is observed at least once or all the time?"),
 				Type:         action_kit_api.ActionParameterTypeString,
 				DefaultValue: new(statusCheckModeAllTheTime),
 				Options: new([]action_kit_api.ParameterOption{
