@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: error titles of the service status check no longer contain the StackState response body or the last API error of failed polls, the detail shows them
 - fix: texts quote values and labels with double quotes instead of single quotes
 - fix: the check mode parameter is called "Check mode", like in the other checks
 - fix: wording of the service status check description
